@@ -17,8 +17,9 @@ y_valid = load_labels(ground_truth)
 def extract_features(signal):
     """
     Extract time domain features,
-    then frequency domain features through extract_frequency_features(),
-    and return a dict of both feature sets for the given signal
+    window features through extract_window_features(),
+    frequency domain features through extract_frequency_features(),
+    and return a dict of all feature sets for the given signal
     """
 
     std = np.std(signal)
@@ -38,6 +39,8 @@ def extract_features(signal):
         'peak_to_peak': np.max(signal) - np.min(signal),
         'mean_absolute_difference': np.mean(np.abs(np.diff(signal))),
         'zero_crossing_rate': np.mean(centered_signal[:-1] * centered_signal[1:] < 0),
+        'crest_factor': np.nan if is_constant else np.max(np.abs(centered_signal)) / std,
+        **extract_window_features(signal)
     }
 
     frequency_features = extract_frequency_features(signal)
@@ -177,6 +180,39 @@ def extract_frequency_features(signal):
         'autocorrelation_lag10': autocorrelation_lag10
     }
 
+def extract_window_features(signal, hz=1024):
+    """
+    Split the signal into 1 sec windows and measure how much
+    the windows differ from each other
+    """
+    window_rms = []
+    window_kurtosis = []
+
+    for start in range(0, len(signal), hz):
+        window = signal[start:start + hz]
+        centered_window = window - np.mean(window)
+
+        window_rms.append(np.sqrt(np.mean(centered_window**2)))
+
+        if np.std(window) < 1e-10:
+            window_kurtosis.append(np.nan)
+        else:
+            window_kurtosis.append(kurtosis(window))
+
+    window_rms = np.array(window_rms)
+
+    if np.median(window_rms) < 1e-10:
+        return {
+            'window_rms_max_ratio': np.nan,
+            'window_rms_cv': np.nan,
+            'window_kurtosis_max': np.nan
+        }
+
+    return {
+        'window_rms_max_ratio': np.max(window_rms) / np.median(window_rms),
+        'window_rms_cv': np.std(window_rms) / np.mean(window_rms),
+        'window_kurtosis_max': np.nanmax(window_kurtosis)
+    }
 
 def post_feature_extraction(t_feature_set: pd.DataFrame, v_feature_set: pd.DataFrame):
     """
@@ -210,6 +246,11 @@ validation_features = pd.DataFrame(validation_features)
 validation_features['anomaly'] = y_valid['anomaly'].astype(int)
 
 post_feature_extraction(training_features, validation_features)
+
+
+redundant = ['rms', 'min', 'max', 'autocorrelation_lag1']
+training_features = training_features.drop(columns=redundant)
+validation_features = validation_features.drop(columns=redundant)
 
 # preview
 # print(training_features.head())
@@ -245,7 +286,7 @@ post_feature_extraction(training_features, validation_features)
 # ------------------ boxplots ------------------
 
 # features = [
-#     'mean', 'std', 'min', 'max', 'rms',
+#     'mean', 'std', 'crest_factor',
 #     'skewness', 'kurtosis', 'peak_to_peak',
 #     'dominant_frequency', 'spectral_centroid',
 #     'spectral_entropy',
@@ -254,19 +295,23 @@ post_feature_extraction(training_features, validation_features)
 #     '1_2hz_power', '2_4hz_power', '4_8hz_power',
 #     '8_16hz_power', '16_32hz_power', '32_64hz_power',
 #     '64_128hz_power', '128_256hz_power', '256_512hz_power',
-#     'autocorrelation_lag1', 'autocorrelation_lag10',
+#     'window_rms_max_ratio', 'window_rms_cv', 'window_kurtosis_max',
+#     'autocorrelation_lag10',
 #     'mean_absolute_difference', 'zero_crossing_rate'
 # ]
 
 # for feature in features:
 #     validation_features.boxplot(column=feature, by='anomaly')
 
-#     if feature.endswith('_power'): plt.yscale('log')
-
 #     plt.title(f'{feature} by anomaly class')
 #     plt.suptitle('')
 #     plt.xlabel('Anomaly (0 = Normal, 1 = Anomalous)')
 #     plt.ylabel(feature)
+
+#     if feature == 'window_kurtosis_max':
+#         plt.yscale('symlog')
+#     elif feature.endswith('_power') or feature.startswith('window_'):
+#         plt.yscale('log')
 
 #     plt.tight_layout()
 #     plt.savefig(f'{root}/findings/comparisons/{feature}_boxplot.png', dpi=300, bbox_inches='tight')
@@ -295,7 +340,7 @@ post_feature_extraction(training_features, validation_features)
 
 # ------------------ correlation matrix ------------------
 
-# correlation_matrix = training_features.drop(columns=['is_constant', 'is_stuck']).corr()
+# correlation_matrix = training_features.drop(columns=['is_constant', 'is_stuck']).corr(method='spearman')
 
 # plt.figure(figsize=(20, 16))
 
@@ -311,7 +356,7 @@ post_feature_extraction(training_features, validation_features)
 #     linewidths=0.3
 # )
 
-# plt.title('Feature Correlation Matrix (Training Dataset)')
+# plt.title('Feature Correlation Matrix (Spearman, Training Dataset)')
 # plt.tight_layout()
 
 # plt.savefig(
