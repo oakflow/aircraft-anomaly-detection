@@ -1,9 +1,9 @@
 import numpy as np
 from scipy.signal import spectrogram
 from pathlib import Path
-from data_loader import load_hdf5, train, valid
+from preprocessing.data_loader import load_hdf5, train, valid
 
-root = Path(__file__).parent.parent
+root = Path(__file__).parents[2]
 out_dir = root / "data" / "spectrograms"
 out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -14,8 +14,8 @@ chunk_frames = 32
 
 def recording_to_chunks(signal):
     """
-    Converts one 60 s recording into log-spectrogram chunks,
-    each 128 frequency bins x 32 time steps (~4 s)
+    Converts one 60s recording into log-spectrogram chunks,
+    each 128 frequency bins x 32 time steps (~4s)
     """
     centered_signal = signal - np.mean(signal)
 

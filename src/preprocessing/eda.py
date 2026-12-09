@@ -1,4 +1,4 @@
-from data_loader import (load_hdf5, load_labels, train, valid, ground_truth)
+from preprocessing.data_loader import (load_hdf5, load_labels, train, valid, ground_truth)
 from scipy.stats import skew, kurtosis
 from scipy.signal import welch, correlate, spectrogram
 import scipy.integrate
@@ -8,7 +8,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from pathlib import Path
 
-root = Path(__file__).resolve().parent.parent
+root = Path(__file__).resolve().parents[2]
 
 X_train = load_hdf5(train)
 X_valid = load_hdf5(valid)
@@ -265,13 +265,13 @@ validation_features = validation_features.drop(columns=redundant)
 
 # save to csv
 # training_features.to_csv(
-#      root/'data'/'processed'/'training_features.csv',
+#      root/'data'/'processed'/ 'v2' /'training_features.csv',
 #      index=True,
 #      index_label='seq_id'
 # )
 
 # validation_features.to_csv(
-#      root/'data'/'processed'/'validation_features.csv',
+#      root/'data'/'processed'/ 'v2' /'validation_features.csv',
 #      index=True,
 #      index_label='seq_id'
 # )

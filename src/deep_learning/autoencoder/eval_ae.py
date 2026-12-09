@@ -5,7 +5,7 @@ from pathlib import Path
 from sklearn.model_selection import train_test_split, StratifiedKFold
 from sklearn.metrics import (precision_score, recall_score, f1_score, accuracy_score,
                              roc_auc_score, average_precision_score, confusion_matrix)
-from ae import Autoencoder
+from deep_learning.autoencoder.ae import Autoencoder
 
 # ------------------ settings ------------------
 
@@ -13,7 +13,7 @@ LATENT_SIZE = 128 # this was the winner of the tuning grid
 RUN_TEST = False # final evaluation
 BATCH_SIZE = 512
 
-root = Path(__file__).resolve().parents[2]
+root = Path(__file__).resolve().parents[3]
 spec_dir = root / 'data' / 'spectrograms'
 model_path = root / 'models' / 'personal' / 'autoencoder_latent128.pt'
 results_dir = root / 'results'

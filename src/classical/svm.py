@@ -13,7 +13,7 @@ from sklearn.metrics import precision_score, recall_score, f1_score
 from sklearn.metrics import roc_auc_score, average_precision_score
 
 # Project folder and the folder where the results are saved
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_DIR = ROOT / "models" / "shared"
 OUTPUT_DIR.mkdir(parents = True, exist_ok = True)
 

@@ -11,7 +11,7 @@ from sklearn.model_selection import train_test_split, StratifiedKFold
 from sklearn.metrics import (precision_score, recall_score, f1_score,
                              roc_auc_score, average_precision_score, 
                              accuracy_score)
-from ae import Autoencoder
+from deep_learning.autoencoder.ae import Autoencoder
 
 # ------------------ settings ------------------
 
@@ -24,7 +24,9 @@ BATCH_SIZE = 128
 EPOCHS = 20
 LEARNING_RATE = 1e-3
 
-root = Path(__file__).resolve().parents[2]
+root = Path(__file__).resolve().parents[3]
+FEATURE_SET = "v1"
+FEATURES_DIR = root / "data" / "processed" / FEATURE_SET
 spec_dir = root / 'data' / 'spectrograms'
 model_dir = root / 'models' / 'personal'
 model_dir.mkdir(parents=True, exist_ok=True)
@@ -61,7 +63,7 @@ valid_chunks = np.load(spec_dir / 'valid_chunks.npy')
 valid_seq_ids = np.load(spec_dir / 'valid_seq_ids.npy')
 valid_chunks = (valid_chunks - mean) / std
 
-labels = pd.read_csv(root / 'data' / 'processed' / 'validation_features.csv')
+labels = pd.read_csv(FEATURES_DIR / 'validation_features.csv')
 y = labels['anomaly'].to_numpy()
 rule_flag = ((labels['is_constant'] == 1) | (labels['is_stuck'] == 1)).to_numpy()
 n_recordings = len(labels)

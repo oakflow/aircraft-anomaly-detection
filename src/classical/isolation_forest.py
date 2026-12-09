@@ -11,13 +11,15 @@ from sklearn.metrics import precision_score, recall_score, f1_score
 from sklearn.metrics import roc_auc_score, average_precision_score
 
 # Project folder and the folder where the results are saved
-ROOT = Path(__file__).resolve().parent.parent
-OUTPUT_DIR = ROOT / "models" / "shared"
+ROOT = Path(__file__).resolve().parents[2]
+FEATURE_SET = 'v1'
+FEATURES_DIR = ROOT / "data" / "processed" / FEATURE_SET
+OUTPUT_DIR = ROOT / "results"
 OUTPUT_DIR.mkdir(parents = True, exist_ok = True)
 
 # Load the features: training is all normal, validation has labels (0 = normal, 1 = anomaly)
-train_df = pd.read_csv(ROOT / "data" / "processed" / "training_features.csv")
-valid_df = pd.read_csv(ROOT / "data" / "processed" / "validation_features.csv")
+train_df = pd.read_csv(FEATURES_DIR / "training_features.csv")
+valid_df = pd.read_csv(FEATURES_DIR / "validation_features.csv")
 
 # Separate the features from the id and the label (the model must never see the label)
 X_train = train_df.drop(columns = ["seq_id"])
