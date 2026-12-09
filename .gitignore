@@ -9,3 +9,4 @@ models/personal/
 
 # MLflow
 mlruns/
+mlflow.db

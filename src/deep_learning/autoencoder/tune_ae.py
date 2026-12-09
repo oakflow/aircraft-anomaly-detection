@@ -11,7 +11,7 @@ from sklearn.model_selection import train_test_split, StratifiedKFold
 from sklearn.metrics import (precision_score, recall_score, f1_score,
                              roc_auc_score, average_precision_score, 
                              accuracy_score)
-from deep_learning.autoencoder.ae import Autoencoder
+from ae import Autoencoder
 
 # ------------------ settings ------------------
 

@@ -1,4 +1,4 @@
-from preprocessing.data_loader import (load_hdf5, load_labels, train, valid, ground_truth)
+from data_loader import (load_hdf5, load_labels, train, valid, ground_truth)
 from scipy.stats import skew, kurtosis
 from scipy.signal import welch, correlate, spectrogram
 import scipy.integrate

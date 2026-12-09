@@ -5,7 +5,7 @@ from pathlib import Path
 from sklearn.model_selection import train_test_split, StratifiedKFold
 from sklearn.metrics import (precision_score, recall_score, f1_score, accuracy_score,
                              roc_auc_score, average_precision_score, confusion_matrix)
-from deep_learning.autoencoder.ae import Autoencoder
+from ae import Autoencoder
 
 # ------------------ settings ------------------
 
@@ -14,8 +14,10 @@ RUN_TEST = False # final evaluation
 BATCH_SIZE = 512
 
 root = Path(__file__).resolve().parents[3]
+FEATURE_SET = "v1"
+FEATURES_DIR = root / "data" / "processed" / FEATURE_SET
 spec_dir = root / 'data' / 'spectrograms'
-model_path = root / 'models' / 'personal' / 'autoencoder_latent128.pt'
+model_path = root / 'models' / 'shared' / 'autoencoder_latent128.pt'
 results_dir = root / 'results'
 results_dir.mkdir(parents=True, exist_ok=True)
 
@@ -33,7 +35,7 @@ valid_seq_ids = np.load(spec_dir / 'valid_seq_ids.npy')
 mean, std = np.load(spec_dir / 'norm_stats.npy')
 valid_chunks = (valid_chunks - mean) / std # same normalization as training
 
-labels = pd.read_csv(root / 'data' / 'processed' / 'validation_features.csv')
+labels = pd.read_csv(FEATURES_DIR / 'validation_features.csv')
 y = labels['anomaly'].to_numpy()
 rule_flag = ((labels['is_constant'] == 1) | (labels['is_stuck'] == 1)).to_numpy()
 

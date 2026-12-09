@@ -1,9 +1,9 @@
 import numpy as np
 from scipy.signal import spectrogram
 from pathlib import Path
-from preprocessing.data_loader import load_hdf5, train, valid
+from data_loader import load_hdf5, train, valid
 
-root = Path(__file__).parents[2]
+root = Path(__file__).resolve().parents[2]
 out_dir = root / "data" / "spectrograms"
 out_dir.mkdir(parents=True, exist_ok=True)
 
