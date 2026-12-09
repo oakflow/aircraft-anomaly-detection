@@ -1,52 +1,47 @@
 import numpy as np
 import pandas as pd
+import matplotlib.pyplot as plt
 
+from pathlib import Path
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import Pipeline
 from sklearn.svm import OneClassSVM
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import confusion_matrix, precision_score, recall_score, f1_score
+from sklearn.model_selection import train_test_split, KFold, StratifiedKFold
+from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
+from sklearn.metrics import precision_score, recall_score, f1_score
+from sklearn.metrics import roc_auc_score, average_precision_score
 
-# Load the feature files
-# training_features.csv: 1,677 recordings, all normal.
-# validation_features.csv: 594 recordings, normal and anomalous,
-# with an "anomaly" column (0 = normal, 1 = anomaly).
-train_df = pd.read_csv("data/processed/training_features.csv")
-valid_df = pd.read_csv("data/processed/validation_features.csv")
+# Project folder and the folder where the results are saved
+ROOT = Path(__file__).resolve().parent.parent
+OUTPUT_DIR = ROOT / "models" / "shared"
+OUTPUT_DIR.mkdir(parents = True, exist_ok = True)
 
-# Separate the features from the id and the label
-# What: X keeps the 30 features, y_valid keeps the labels.
-# Why: seq_id is only an id, and the model must never see the label (the answer).
+# Load the features: training is all normal, validation has labels (0 = normal, 1 = anomaly)
+train_df = pd.read_csv(ROOT / "data" / "processed" / "training_features.csv")
+valid_df = pd.read_csv(ROOT / "data" / "processed" / "validation_features.csv")
+
+# Separate the features from the id and the label (the model must never see the label)
 X_train = train_df.drop(columns = ["seq_id"])
 X_valid = valid_df.drop(columns = ["seq_id", "anomaly"])
 y_valid = valid_df["anomaly"].to_numpy()
+seq_valid = valid_df["seq_id"].to_numpy()
 
 # Column positions of the two flags, used by the rule in predict_labels
 constant_column = list(X_valid.columns).index("is_constant")
 stuck_column = list(X_valid.columns).index("is_stuck") 
 
-# Fill missing values with the training medians
-# What: replaces each empty value with that feature's training median.
-# Why: 28 flat validation signals have empty features, and the model cannot use empty values.
-# Medians come from training data only, so validation data is not used to prepare the model.
+# Fill the empty values with the training medians (28 flat validation signals have empty features)
 imputer = SimpleImputer(strategy = "median")
 X_train = imputer.fit_transform(X_train)
 X_valid = imputer.transform(X_valid)
 
-# Split the labelled data in half: tune half and test half
-# What: 594 labelled recordings -> tune half (297) and test half (297).
-# Why: settings are chosen on the tune half, and the test half gives a fair final score
-# (Tutorial 3, Hyperparameter Search). stratify keeps the class ratio, random_state fixes the split.
-X_tune, X_test, y_tune, y_test = train_test_split(
-    X_valid, y_valid, test_size = 0.5, stratify = y_valid, random_state = 42)
+# Split the labelled data into a tune half and a test half (same split as before and as the IF model)
+X_tune, X_test, y_tune, y_test, seq_tune, seq_test = train_test_split(
+    X_valid, y_valid, seq_valid, test_size = 0.5, stratify = y_valid, random_state = 42)
 
-
-# Build and train the model: scaling + One Class SVM
-# What: scales the features, then trains a One-Class SVM on normal recordings only.
-# Why: the rbf kernel uses distances, so features need the same scale (tutorial 1).
-# The training data has only normal recordings, so the model learns a boundary around them.
-# nu: max share of training recordings outside the boundary. gamma: how tight the boundary is.
+# Scale the features, then train a One Class SVM on normal recordings only
+# nu: share of training recordings allowed outside the boundary. gamma: how tight the boundary is.
 def training(X_train, nu, gamma):
     model = Pipeline([
         ("scale", StandardScaler()),
@@ -54,58 +49,110 @@ def training(X_train, nu, gamma):
     model.fit(X_train)
     return model
 
-# Convert the predictions to the project labels, then apply the team rule
-# What: One Class SVM gives 1 = normal, -1 = anomaly; this changes them to 0 = normal, 1 = anomaly.
-# Then any recording with is_constant == 1 or is_stuck == 1 is set to anomaly.
-# Why: a healthy sensor is never constant or stuck in flight (rule agreed by the team).
-def predict_labels(model, X):
+# Change the model output (1 = normal, -1 = anomaly) to our labels (0 = normal, 1 = anomaly)
+# With use_rule = True, a constant or stuck recording is always an anomaly
+def predict_labels(model, X, use_rule):
     raw_predictions = model.predict(X)
     predictions = (raw_predictions == -1).astype(int)
-    flagged = (X[:, constant_column] == 1) | (X[:, stuck_column] == 1)
-    predictions[flagged] = 1
-    return predictions 
+    if use_rule:
+        flagged = (X[:, constant_column] == 1) | (X[:, stuck_column] == 1)
+        predictions[flagged] = 1
+    return predictions
 
-# Try every combination of settings on the tune half
-# What: trains 12 models (3 nu x 4 gamma) and ranks them by F1 on the tune half.
-# Why: the best settings are unknown in advance. F1 is high only if precision and recall are both high.
+# Anomaly score: the sign is flipped so a higher score means more anomalous
+def anomaly_scores(model, X):
+    return -model.decision_function(X)
+
+
+# 5-fold cross validation: split the training data and the tune half into 5 parts each
+# Each fold trains on 4 training parts and is scored on 1 tune part
+train_folds = KFold(n_splits = 5, shuffle = True, random_state = 42)
+tune_folds = StratifiedKFold(n_splits = 5, shuffle = True, random_state = 42)
+train_parts = list(train_folds.split(X_train))
+tune_parts = list(tune_folds.split(X_tune, y_tune)) 
+
+# Grid search: try every nu and gamma, and average the F1 of the 5 folds
+# The rule is off here because it does not depend on nu or gamma
 records = []
 for nu in [0.01, 0.05, 0.1]:
-    for gamma in ["scale", 0.001, 0.01, 0.1]:
-        model = training(X_train, nu, gamma)
-        tune_pred = predict_labels(model, X_tune)
+    for gamma in ["scale", 0.0001, 0.001, 0.01, 0.1]:
+        fold_f1 = []
+        for fold in range(5):
+            train_index = train_parts[fold][0]
+            tune_index = tune_parts[fold][1]
+            model = training(X_train[train_index], nu, gamma)
+            fold_pred = predict_labels(model, X_tune[tune_index], use_rule = False)
+            fold_f1.append(f1_score(y_tune[tune_index], fold_pred, zero_division = 0))
         records.append({
             "nu": nu,
             "gamma": gamma,
-            "tune_f1": f1_score(y_tune, tune_pred, zero_division = 0)})
+            "mean_f1": np.mean(fold_f1),
+            "std_f1": np.std(fold_f1)})
 
 results = pd.DataFrame(records)
-results = results.sort_values("tune_f1", ascending = False)
-print(results.to_string(index = False))
+results = results.sort_values("mean_f1", ascending = False)
+print("5-fold cross-validation results")
+print(results.round(3).to_string(index = False))
 
-# Train the best model and test it once on the test half
-# What: trains the final model with the best settings and predicts the test half.
-# Why: trained on normal data only (the tune half has anomalies). The test half is used only here.
+# Train the final model on all the training data with the best settings
 best = results.iloc[0]
 print("\nBest settings: nu =", best["nu"], ", gamma =", best["gamma"])
-final_model = training(X_train, best["nu"], best["gamma"])
-test_pred = predict_labels(final_model, X_test)
+final_model = training(X_train, best["nu"], best["gamma"]) 
 
-# Baseline: always predict "normal"
-# What: predicts 0 (normal) for every test recording.
-# Why: the report requires a majority-vote baseline; our model must beat it (tutorial 1).
-baseline_pred = np.full_like(y_test, 0)
+# Test once on the test half, without the rule and with the rule
+test_scores = anomaly_scores(final_model, X_test)
+test_pred_no_rule = predict_labels(final_model, X_test, use_rule = False)
+test_pred_rule = predict_labels(final_model, X_test, use_rule = True)
 
-# Print the results of the baseline and the one class SVM on the test half
-# Anomaly (1) is the positive class. 
-print("\nFinal results on the test half (anomaly = positive class)")
-for name, pred in [("Baseline (always predicts normal)", baseline_pred), ("One-Class SVM", test_pred)]:
+# Simple baselines: always predict normal, and guess at random
+majority_pred = np.full_like(y_test, 0)
+rng = np.random.default_rng(42)
+random_pred = rng.integers(0, 2, size = len(y_test)) 
+
+# Print the results on the test half (anomaly = positive class)
+print("\nFinal results on the test half")
+for name, pred in [("Majority baseline", majority_pred),
+                   ("Random baseline", random_pred),
+                   ("One-Class SVM without the rule", test_pred_no_rule),
+                   ("One-Class SVM with the rule", test_pred_rule)]:
     cm = confusion_matrix(y_test, pred, labels = [0, 1])
     print("\n" + name)
-    print("  Accuracy  (correct predictions overall)   :", round(np.mean(pred == y_test), 3))
-    print("  Precision (flagged that were anomalies)   :", round(precision_score(y_test, pred, zero_division = 0), 3))
-    print("  Recall    (anomalies that were found)     :", round(recall_score(y_test, pred, zero_division = 0), 3))
-    print("  F1        (balance of precision, recall)  :", round(f1_score(y_test, pred, zero_division = 0), 3))
-    print("  Normal recordings kept normal             :", cm[0, 0])
-    print("  Normal recordings wrongly flagged         :", cm[0, 1])
-    print("  Anomalies missed                          :", cm[1, 0])
-    print("  Anomalies found                           :", cm[1, 1])
+    print("  Accuracy  :", round(np.mean(pred == y_test), 3))
+    print("  Precision :", round(precision_score(y_test, pred, zero_division = 0), 3))
+    print("  Recall    :", round(recall_score(y_test, pred, zero_division = 0), 3))
+    print("  F1        :", round(f1_score(y_test, pred, zero_division = 0), 3))
+    print("  Normal kept normal / wrongly flagged :", cm[0, 0], "/", cm[0, 1])
+    print("  Anomalies missed / found             :", cm[1, 0], "/", cm[1, 1])
+
+# ROC-AUC and PR-AUC use the score, so they are the same with and without the rule
+print("\nOne-Class SVM ROC-AUC :", round(roc_auc_score(y_test, test_scores), 3))
+print("One-Class SVM PR-AUC  :", round(average_precision_score(y_test, test_scores), 3))
+
+# Save the results in the format: seq_id, anomaly, score, prediction, split
+tune_scores = anomaly_scores(final_model, X_tune)
+for file_name, use_rule in [("svm_results_no_rule.csv", False), ("svm_results_rule.csv", True)]:
+    tune_output = pd.DataFrame({
+        "seq_id": seq_tune,
+        "anomaly": y_tune,
+        "score": tune_scores,
+        "prediction": predict_labels(final_model, X_tune, use_rule),
+        "split": "tune"})
+    test_output = pd.DataFrame({
+        "seq_id": seq_test,
+        "anomaly": y_test,
+        "score": test_scores,
+        "prediction": predict_labels(final_model, X_test, use_rule),
+        "split": "test"})
+    output = pd.concat([tune_output, test_output])
+    output.to_csv(OUTPUT_DIR / file_name, index = False)
+
+# Save the confusion matrix figures for the report
+for file_name, title, pred in [("svm_confusion_matrix_no_rule.png", "One-Class SVM without the rule", test_pred_no_rule),
+                               ("svm_confusion_matrix_rule.png", "One-Class SVM with the rule", test_pred_rule)]:
+    cm = confusion_matrix(y_test, pred, labels = [0, 1])
+    ConfusionMatrixDisplay(cm, display_labels = ["Normal", "Anomaly"]).plot(cmap = "Blues")
+    plt.title(title + " (test half)")
+    plt.savefig(OUTPUT_DIR / file_name, dpi = 300, bbox_inches = "tight")
+    plt.close()
+
+print("\nSaved the CSV files and figures in", OUTPUT_DIR)
