@@ -4,7 +4,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
 
-root = Path(__file__).resolve().parent.parent
+root = Path(__file__).resolve().parents[2]
 train = root / 'data' / 'raw' / 'dftrain.h5'
 valid = root / 'data' / 'raw' / 'dfvalid.h5'
 ground_truth = root / 'data' / 'raw' / 'dfvalid_groundtruth.csv'

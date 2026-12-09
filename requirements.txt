@@ -12,5 +12,5 @@ seaborn
 # ruff
 
 # experimenting + deep learning
-# mlflow
-# torch
+mlflow
+torch
