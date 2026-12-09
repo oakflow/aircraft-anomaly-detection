@@ -1,3 +1,5 @@
+import matplotlib.pyplot as plt
+from sklearn.metrics import ConfusionMatrixDisplay
 import numpy as np
 import pandas as pd
 import torch
@@ -18,7 +20,7 @@ FEATURE_SET = "v1"
 FEATURES_DIR = root / "data" / "processed" / FEATURE_SET
 spec_dir = root / 'data' / 'spectrograms'
 model_path = root / 'models' / 'shared' / 'autoencoder_latent128.pt'
-results_dir = root / 'results'
+results_dir = root / 'results' / 'autoencoder'
 results_dir.mkdir(parents=True, exist_ok=True)
 
 device = 'cuda' if torch.cuda.is_available() else 'cpu'
@@ -147,12 +149,6 @@ for use_rule in [False, True]:
     print(line)
 
 
-# ------------------ final threshold from whole tune half ------------------
-
-final_scores = scores_with_rule(scores, rule_flag)
-final_threshold = pick_threshold(final_scores[tune_idx], y[tune_idx])
-predictions = (final_scores >= final_threshold).astype(int)
-
 if RUN_TEST:
     for use_rule in [False, True]:
         result = evaluate(scores, tune_idx, test_idx, use_rule)
@@ -163,20 +159,37 @@ if RUN_TEST:
 
 
 # ------------------ save the shared results CSV ------------------
-
 split = np.array(['tune'] * n_recordings, dtype=object)
 split[test_idx] = 'test'
 
-results = pd.DataFrame({
-    'seq_id': labels['seq_id'],
-    'anomaly': y,
-    'score': scores, # top3, higher = more anomalous
-    'prediction': predictions, # incl. rule layer, threshold picked on the tune half
-    'split': split
-})
-results.to_csv(results_dir / 'autoencoder_results.csv', index=False)
+for use_rule, suffix in [(False, 'no_rule'), (True, 'rule')]:
+    if use_rule:
+        s = scores_with_rule(scores, rule_flag)
+    else:
+        s = scores
+
+    # threshold picked on the tune half only, same as the test evaluation above
+    t = pick_threshold(s[tune_idx], y[tune_idx])
+    predictions = (s >= t).astype(int)
+
+    results = pd.DataFrame({
+        'seq_id': labels['seq_id'],
+        'anomaly': y,
+        'score': scores, # top3, higher = more anomalous
+        'prediction': predictions,
+        'split': split
+    })
+    results.to_csv(results_dir / f'autoencoder_results_{suffix}.csv', index=False)
+
+    # confusion matrix on the test half
+    cm = confusion_matrix(y[test_idx], predictions[test_idx], labels=[0, 1])
+    ConfusionMatrixDisplay(cm, display_labels=['Normal', 'Anomaly']).plot(cmap='Blues')
+    title = 'Autoencoder with the rule' if use_rule else 'Autoencoder without the rule'
+    plt.title(title + ' (test half)')
+    plt.savefig(results_dir / f'autoencoder_confusion_matrix_{suffix}.png', dpi=300, bbox_inches='tight')
+    plt.close()
 
 # per chunk errors (594 x 14) for the explainability module, which 4s were worst
 np.save(results_dir / 'autoencoder_chunk_errors.npy', errors_by_recording)
 
-print("saved results/autoencoder_results.csv and results/autoencoder_chunk_errors.npy")
+print("saved autoencoder results CSVs, confusion matrices and chunk errors in results/")

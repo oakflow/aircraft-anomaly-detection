@@ -16,7 +16,7 @@ from sklearn.metrics import roc_auc_score, average_precision_score
 ROOT = Path(__file__).resolve().parents[2]
 FEATURE_SET = 'v1'
 FEATURES_DIR = ROOT / "data" / "processed" / FEATURE_SET
-OUTPUT_DIR = ROOT / "results"
+OUTPUT_DIR = ROOT / "results" / "svm"
 OUTPUT_DIR.mkdir(parents = True, exist_ok = True)
 
 # Load the features: training is all normal, validation has labels (0 = normal, 1 = anomaly)
@@ -126,9 +126,15 @@ for name, pred in [("Majority baseline", majority_pred),
     print("  Normal kept normal / wrongly flagged :", cm[0, 0], "/", cm[0, 1])
     print("  Anomalies missed / found             :", cm[1, 0], "/", cm[1, 1])
 
-# ROC-AUC and PR-AUC use the score, so they are the same with and without the rule
+# ROC-AUC and PR-AUC, with and without the rule
 print("\nOne-Class SVM ROC-AUC :", round(roc_auc_score(y_test, test_scores), 3))
 print("One-Class SVM PR-AUC  :", round(average_precision_score(y_test, test_scores), 3))
+
+flagged = (X_test[:, constant_column] == 1) | (X_test[:, stuck_column] == 1)
+rule_scores = test_scores.copy()
+rule_scores[flagged] = rule_scores.max() + 1
+print("One-Class SVM ROC-AUC with the rule :", round(roc_auc_score(y_test, rule_scores), 3))
+print("One-Class SVM PR-AUC with the rule  :", round(average_precision_score(y_test, rule_scores), 3))
 
 # Save the results in the format: seq_id, anomaly, score, prediction, split
 tune_scores = anomaly_scores(final_model, X_tune)
