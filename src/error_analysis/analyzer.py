@@ -219,7 +219,7 @@ class ErrorAnalyzer:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
-    parser.add_argument("--variant", choices=["no_rule", "rule"], default="no_rule",
+    parser.add_argument("--variant", choices=["no_rule", "rule"], default="rule",
                         help="Use the existing prediction CSV set; thresholds/predictions are not changed.")
     parser.add_argument("--seq-ids", type=int, nargs="+", default=[74, 13],
                         help="Recordings to explain; default includes a known candidate and common miss if present.")
