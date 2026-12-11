@@ -1,23 +1,23 @@
 # Error analysis and explainability findings
 
-Prediction artifact variant: `no_rule`. Metrics below use only rows marked `test` in all four files. Labels/predictions use 1=anomaly; stored scores are preserved and predictions are not recalculated.
+Prediction artifact variant: `rule`. Metrics below use only rows marked `test` in all four files. Labels/predictions use 1=anomaly; stored scores are preserved and predictions are not recalculated.
 
 ## Test performance
 
 | Model | TP | TN | FP | FN | Precision | Recall | F1 | Accuracy |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Isolation Forest | 111 | 149 | 0 | 37 | 1.000 | 0.750 | 0.857 | 0.875 |
-| One-Class SVM | 125 | 143 | 6 | 23 | 0.954 | 0.845 | 0.896 | 0.902 |
-| Autoencoder | 128 | 103 | 46 | 20 | 0.736 | 0.865 | 0.795 | 0.778 |
-| Deep SVDD | 106 | 148 | 1 | 42 | 0.991 | 0.716 | 0.831 | 0.855 |
+| Isolation Forest | 112 | 149 | 0 | 36 | 1.000 | 0.757 | 0.862 | 0.879 |
+| One-Class SVM | 126 | 143 | 6 | 22 | 0.955 | 0.851 | 0.900 | 0.906 |
+| Autoencoder | 122 | 110 | 39 | 26 | 0.758 | 0.824 | 0.790 | 0.781 |
+| Deep SVDD | 107 | 148 | 1 | 41 | 0.991 | 0.723 | 0.836 | 0.859 |
 
 ## Verified error patterns
 
-Isolation Forest and One-Class SVM share 23 test misses: 13, 74, 75, 76, 100, 102, 111, 126, 175, 191, 197, 209, 244, 249, 286, 294, 320, 323, 366, 402, 483, 569, 571.
-The autoencoder detects 12 of these: 74, 75, 100, 102, 175, 191, 197, 209, 249, 286, 366, 569.
-All-model missed test anomalies (11): 13, 76, 111, 126, 244, 294, 320, 323, 402, 483, 571.
+Isolation Forest and One-Class SVM share 22 test misses: 13, 74, 75, 76, 100, 111, 126, 175, 191, 197, 209, 244, 249, 286, 294, 320, 323, 366, 402, 483, 569, 571.
+The autoencoder detects 7 of these: 74, 75, 100, 175, 249, 366, 569.
+All-model missed test anomalies (15): 13, 76, 111, 126, 191, 197, 209, 244, 286, 294, 320, 323, 402, 483, 571.
 
-The preliminary shared-miss and autoencoder-catch lists do not exactly match the checked prediction CSVs. The numbers above are recalculated from the selected variant. Model-specific missed anomalies: Isolation Forest: 13, 58, 69, 74, 75, 76, 100, 102, 111, 118, 126, 175, 191, 197, 209, 242, 244, 249, 269, 272, 286, 294, 305, 320, 323, 366, 370, 402, 407, 414, 480, 483, 513, 551, 557, 569, 571; One-Class SVM: 13, 74, 75, 76, 100, 102, 111, 126, 175, 191, 197, 209, 244, 249, 286, 294, 320, 323, 366, 402, 483, 569, 571; Autoencoder: 13, 42, 76, 111, 112, 126, 198, 199, 244, 294, 320, 323, 371, 400, 402, 406, 407, 483, 537, 571; Deep SVDD: 13, 58, 69, 74, 75, 76, 77, 98, 100, 102, 111, 112, 118, 126, 175, 191, 197, 198, 209, 242, 244, 249, 272, 286, 294, 303, 305, 320, 323, 366, 370, 400, 402, 407, 414, 480, 483, 513, 551, 557, 569, 571.
+The rule-based results match the preliminary shared-miss and autoencoder-catch counts; all values were recalculated from saved CSVs. Model-specific missed anomalies: Isolation Forest: 13, 58, 69, 74, 75, 76, 100, 111, 118, 126, 175, 191, 197, 209, 242, 244, 249, 269, 272, 286, 294, 305, 320, 323, 366, 370, 402, 407, 414, 480, 483, 513, 551, 557, 569, 571; One-Class SVM: 13, 74, 75, 76, 100, 111, 126, 175, 191, 197, 209, 244, 249, 286, 294, 320, 323, 366, 402, 483, 569, 571; Autoencoder: 13, 42, 76, 111, 112, 118, 126, 191, 197, 198, 209, 244, 286, 294, 319, 320, 323, 371, 384, 400, 402, 406, 407, 483, 537, 571; Deep SVDD: 13, 58, 69, 74, 75, 76, 77, 98, 100, 111, 112, 118, 126, 175, 191, 197, 198, 209, 242, 244, 249, 272, 286, 294, 303, 305, 320, 323, 366, 370, 400, 402, 407, 414, 480, 483, 513, 551, 557, 569, 571.
 
 ## Interpretation and limits
 
@@ -141,7 +141,7 @@ Feature chart: `126_feature_deviations.png`; chunk plot: `126_chunk_errors.png`;
 
 ### seq_id 191 (label=1)
 
-Model results: Isolation Forest: pred=0, score=-0.08515, split=test, One-Class SVM: pred=0, score=-0.78163, split=test, Autoencoder: pred=1, score=0.0791, split=test, Deep SVDD: pred=0, score=0.0046147, split=test.
+Model results: Isolation Forest: pred=0, score=-0.08515, split=test, One-Class SVM: pred=0, score=-0.78163, split=test, Autoencoder: pred=0, score=0.0791, split=test, Deep SVDD: pred=0, score=0.0046147, split=test.
 
 Largest feature deviations: autocorrelation_lag10 z=+1.91; spectral_entropy z=-1.53; zero_crossing_rate z=-1.53; spectral_centroid z=-1.32; dominant_frequency z=-1.22.
 
@@ -151,7 +151,7 @@ Feature chart: `191_feature_deviations.png`; chunk plot: `191_chunk_errors.png`;
 
 ### seq_id 197 (label=1)
 
-Model results: Isolation Forest: pred=0, score=-0.11751, split=test, One-Class SVM: pred=0, score=-1.4248, split=test, Autoencoder: pred=1, score=0.079241, split=test, Deep SVDD: pred=0, score=0.0042163, split=test.
+Model results: Isolation Forest: pred=0, score=-0.11751, split=test, One-Class SVM: pred=0, score=-1.4248, split=test, Autoencoder: pred=0, score=0.079241, split=test, Deep SVDD: pred=0, score=0.0042163, split=test.
 
 Largest feature deviations: spectral_rolloff z=-1.49; spectral_centroid z=-1.34; zero_crossing_rate z=-1.26; skewness z=+1.10; autocorrelation_lag1 z=+1.05.
 
@@ -161,7 +161,7 @@ Feature chart: `197_feature_deviations.png`; chunk plot: `197_chunk_errors.png`;
 
 ### seq_id 209 (label=1)
 
-Model results: Isolation Forest: pred=0, score=-0.13551, split=test, One-Class SVM: pred=0, score=-1.6198, split=test, Autoencoder: pred=1, score=0.079324, split=test, Deep SVDD: pred=0, score=0.01137, split=test.
+Model results: Isolation Forest: pred=0, score=-0.13551, split=test, One-Class SVM: pred=0, score=-1.6198, split=test, Autoencoder: pred=0, score=0.079324, split=test, Deep SVDD: pred=0, score=0.01137, split=test.
 
 Largest feature deviations: mean z=-3.27; skewness z=-1.13; max z=-0.87; dominant_frequency z=-0.69; peak_to_peak z=-0.61.
 
@@ -181,7 +181,7 @@ Feature chart: `244_feature_deviations.png`; chunk plot: `244_chunk_errors.png`;
 
 ### seq_id 286 (label=1)
 
-Model results: Isolation Forest: pred=0, score=-0.092036, split=test, One-Class SVM: pred=0, score=-0.91119, split=test, Autoencoder: pred=1, score=0.079014, split=test, Deep SVDD: pred=0, score=0.0044236, split=test.
+Model results: Isolation Forest: pred=0, score=-0.092036, split=test, One-Class SVM: pred=0, score=-0.91119, split=test, Autoencoder: pred=0, score=0.079014, split=test, Deep SVDD: pred=0, score=0.0044236, split=test.
 
 Largest feature deviations: autocorrelation_lag10 z=+1.59; zero_crossing_rate z=-1.52; spectral_centroid z=-1.39; spectral_entropy z=-1.23; dominant_frequency z=-1.22.
 
